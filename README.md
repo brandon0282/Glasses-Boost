@@ -1,6 +1,6 @@
 # Glasses Boost
 
-A tiny Android app (about 120 KB, no internet permission) for Bluetooth audio glasses: louder and clearer sound in noisy places, battery announcements, a finder beep, and a smarter long press.
+A tiny Android app (about 160 KB, no internet permission) for Bluetooth audio glasses: louder and clearer sound in noisy places, battery announcements and history, a finder beep, a left-behind alert, and a smarter long press.
 It was tuned for Aiwa AI5015 audio glasses, but works with any Bluetooth headphones or glasses.
 
 ## What it does
@@ -20,9 +20,15 @@ It applies Android's built-in audio processor to everything the phone plays. The
 - **Sliders:** Boost, Squeeze (compression), Bass cut, Bass, Voice, Clarity and Treble.
 
 ## More features
-- **Battery announcements:** "Glasses connected. Battery 70 percent." when the glasses turn on, warnings at 20% and 10%, and a **Say battery now** button.
-- **Find my glasses:** 10 loud warbling beeps on the glasses at full volume (then your volume is put back). Also in the notification.
-- **Smarter long press:** while music plays, a long press on the glasses says the battery level. At other times it's passed on to your usual voice app, so nothing else changes. On first use Android asks which app handles the button: pick Glasses Boost, then Always.
+- **Battery announcements:** "Glasses connected. Battery 70 percent." when the glasses turn on, warnings at 20% and 10%, and a **Say battery** button. These keep running with the sound boost switched off.
+- **Battery history:** a 7-day graph, plus an estimate of how long a full charge lasts and how much time is left.
+- **Charge reminder:** at a time you choose (default 9 PM), a reminder if the glasses are under 30%.
+- **Left-behind alert:** if the glasses drop off unexpectedly (out of range, not switched off), the phone alerts you after 20 seconds, with **Open in Maps** (optional: remembers where they were last connected) and **Find glasses**.
+- **Auto Loud (optional):** while the glasses are connected, the phone's mic measures noise for 1.5 s every 45 s (nothing is recorded) and switches Normal ↔ Loud.
+- **Home-screen widget:** battery level, with Say battery, Find and preset buttons.
+- **Spoken on/off:** turning the sound boost on or off is announced on the glasses.
+- **Find my glasses:** 10 loud warbling beeps on the glasses at full volume (then your volume is put back). Also in the notification and widget, with a **Stop beeping** button.
+- **Smarter long press:** while music plays, a long press on the glasses can say the battery, the time, or both, skip to the next track, or switch Normal ↔ Loud (your choice). At other times it's passed on to your usual voice app, so nothing else changes. On first use Android asks which app handles the button: pick Glasses Boost, then Always.
 - **Button guide:** what each tap and long press does when idle, during music and on a call (measured on a OnePlus Open).
 - **Activity log:** a live list of what the app did (connections, battery reports, announcements, presets). Optionally it also shows the glasses' button presses and which app received them; that needs log access granted once from a computer with `adb shell pm grant dev.bws.glassesboost android.permission.READ_LOGS` (on OnePlus, first turn on Developer options → Disable permission monitoring).
 - **Check for updates:** opens this repo's latest release.
@@ -35,7 +41,7 @@ and the limiter holds peaks just under full scale. With the phone at full volume
 Download the latest `Glasses-Boost-x.y.apk` from [Releases](../../releases), open it, and allow installs from your browser if asked.
 Requires Android 9 or newer.
 
-Permissions: modify audio settings, a foreground service and start at boot (granted at install), **Nearby devices** (asked once, only to read the glasses' battery), and optional log access for the Activity log (granted with adb, never by the app itself). No internet or location access.
+Permissions: modify audio settings, a foreground service and start at boot (granted at install), and **Nearby devices** (asked once, only to read the glasses' battery). Optional ones are asked only when you turn on the feature that needs them: **notifications** (left-behind and charge alerts), **microphone** (Auto Loud), **location** (remember where the glasses were). Log access for the Activity log and for telling "switched off" from "left behind" is granted with adb, never by the app itself. No internet access.
 
 Some antivirus apps (e.g. Norton) flag sideloaded apps with these permissions as "suspicious". It's a false positive: the source is all here.
 

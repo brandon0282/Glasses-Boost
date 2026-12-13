@@ -22,7 +22,7 @@ class BoostTile : TileService() {
         val prefs = Prefs(this)
         if (!prefs.serviceOn || BoostService.instance == null) {
             prefs.serviceOn = true
-            try { BoostService.start(this) } catch (t: Throwable) { openApp(); return }
+            try { BoostService.start(this, BoostService.ACTION_SOUND_ON) } catch (t: Throwable) { openApp(); return }
         } else {
             BoostService.start(this, BoostService.ACTION_NEXT)
         }

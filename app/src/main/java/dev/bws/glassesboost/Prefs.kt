@@ -5,12 +5,15 @@ import android.content.Context
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("boost", Context.MODE_PRIVATE)
 
+    /** The background service also runs with the sound boost off, to keep the glasses alerts and announcements working. */
+    val needsService get() = serviceOn || leftBehind || announceConnect || lowWarnings
+
     var serviceOn: Boolean
         get() = p.getBoolean("service_on", false)
         set(v) { p.edit().putBoolean("service_on", v).apply() }
     var mode: Mode
         get() = runCatching { Mode.valueOf(p.getString("mode", "NORMAL")!!) }.getOrDefault(Mode.NORMAL)
-        set(v) { p.edit().putString("mode", v.name).apply() }
+        set(v) { p.edit().putString("mode", v.name).apply(); p.edit().putBoolean("auto_switched", false).apply() }
     var onlyGlasses: Boolean
         get() = p.getBoolean("only_glasses", true)
         set(v) { p.edit().putBoolean("only_glasses", v).apply() }
@@ -30,6 +33,44 @@ class Prefs(ctx: Context) {
     var handoff: String
         get() = p.getString("handoff", "") ?: ""
         set(v) { p.edit().putString("handoff", v).apply() }
+    /** Long press during music: OFF, BATTERY, TIME, TIME_BATTERY, NEXT_TRACK, TOGGLE_LOUD. */
+    var longPressAction: String
+        get() = p.getString("lp_action", null) ?: if (longPressBattery) "BATTERY" else "OFF"
+        set(v) { p.edit().putString("lp_action", v).apply() }
+
+    var leftBehind: Boolean
+        get() = p.getBoolean("left_behind", true)
+        set(v) { p.edit().putBoolean("left_behind", v).apply() }
+    var rememberPlace: Boolean
+        get() = p.getBoolean("remember_place", false)
+        set(v) { p.edit().putBoolean("remember_place", v).apply() }
+    var lastSeenTime: Long
+        get() = p.getLong("seen_t", 0L)
+        set(v) { p.edit().putLong("seen_t", v).apply() }
+    var lastSeenLat: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("seen_lat", java.lang.Double.doubleToRawLongBits(Double.NaN)))
+        set(v) { p.edit().putLong("seen_lat", java.lang.Double.doubleToRawLongBits(v)).apply() }
+    var lastSeenLon: Double
+        get() = java.lang.Double.longBitsToDouble(p.getLong("seen_lon", java.lang.Double.doubleToRawLongBits(Double.NaN)))
+        set(v) { p.edit().putLong("seen_lon", java.lang.Double.doubleToRawLongBits(v)).apply() }
+
+    var autoLoud: Boolean
+        get() = p.getBoolean("auto_loud", false)
+        set(v) { p.edit().putBoolean("auto_loud", v).apply() }
+    var autoLoudThreshold: Int
+        get() = p.getInt("auto_loud_db", 70)
+        set(v) { p.edit().putInt("auto_loud_db", v).apply() }
+    var autoSwitched: Boolean
+        get() = p.getBoolean("auto_switched", false)
+        set(v) { p.edit().putBoolean("auto_switched", v).apply() }
+
+    var chargeReminder: Boolean
+        get() = p.getBoolean("charge_reminder", false)
+        set(v) { p.edit().putBoolean("charge_reminder", v).apply() }
+    var chargeMinutes: Int // minutes after midnight
+        get() = p.getInt("charge_minutes", 21 * 60)
+        set(v) { p.edit().putInt("charge_minutes", v).apply() }
+
     var lastBattery: Int
         get() = p.getInt("last_battery", -1)
         set(v) { p.edit().putInt("last_battery", v).apply() }

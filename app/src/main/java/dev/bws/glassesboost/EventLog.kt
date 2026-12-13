@@ -33,6 +33,7 @@ object EventLog {
 
     fun add(ctx: Context, text: String, system: Boolean = false) {
         init(ctx)
+        if (!system) android.util.Log.i("GlassesBoost", text)
         val e = Entry(System.currentTimeMillis(), text, system)
         synchronized(entries) {
             entries.addLast(e)

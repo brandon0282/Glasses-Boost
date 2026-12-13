@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg"
+    android:padding="12dp" android:gravity="center_vertical">
+    <LinearLayout android:id="@+id/w_top" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_fg"
+            android:scaleType="centerCrop" android:layout_marginEnd="8dp" />
+        <TextView android:id="@+id/w_battery" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" android:text="—" />
+        <TextView android:id="@+id/w_state" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#9AA4B2" android:textSize="12sp" android:layout_marginStart="10dp" android:maxLines="2" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+        <TextView android:id="@+id/w_say" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:background="@drawable/widget_btn" android:gravity="center" android:text="Say battery"
+            android:textColor="#FFFFFF" android:textSize="13sp" />
+        <TextView android:id="@+id/w_find" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:layout_marginStart="6dp" android:background="@drawable/widget_btn" android:gravity="center" android:text="Find"
+            android:textColor="#FFFFFF" android:textSize="13sp" />
+        <TextView android:id="@+id/w_preset" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:layout_marginStart="6dp" android:background="@drawable/widget_btn2" android:gravity="center" android:text="Preset"
+            android:textColor="#FFFFFF" android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>

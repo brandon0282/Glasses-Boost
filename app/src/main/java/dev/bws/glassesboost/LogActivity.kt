@@ -54,6 +54,10 @@ class LogActivity : Activity() {
         scroll = ScrollView(this).apply { addView(text, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         col.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(10) })
         setContentView(col)
+        col.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+            v.setPadding(dp(16), dp(24) + bars.top, dp(16), dp(12) + bars.bottom); insets
+        }
     }
 
     private fun render() {

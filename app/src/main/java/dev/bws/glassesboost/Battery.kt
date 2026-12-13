@@ -49,11 +49,15 @@ class Battery(private val ctx: Context, private val prefs: Prefs, private val on
             if (i.action == BluetoothDevice.ACTION_ACL_CONNECTED) EventLog.add(ctx, "Bluetooth link up: ${runCatching { d.name }.getOrNull()}")
             when (i.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> connected(d)
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> pending.remove(addr)?.let(main::removeCallbacks)
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    pending.remove(addr)?.let(main::removeCallbacks)
+                    EventLog.add(ctx, "Bluetooth link down: " + (i.extras?.keySet()?.joinToString { k -> "$k=${i.extras?.get(k)}" } ?: ""))
+                }
                 ACTION_LEVEL -> {
                     val level = i.getIntExtra(EXTRA_LEVEL, -1)
                     if (level < 0) return
                     prefs.lastBattery = level
+                    BatteryHistory.add(ctx, level)
                     EventLog.add(ctx, "Battery report: $level%")
                     onLevel()
                     pending.remove(addr)?.let { main.removeCallbacks(it); announce(addr, level, delayMs = 1500) }
@@ -126,13 +130,15 @@ class Battery(private val ctx: Context, private val prefs: Prefs, private val on
         BluetoothDevice::class.java.getMethod("getBatteryLevel").invoke(d) as Int
     }.getOrDefault(-1)
 
+    fun say(text: String) { speaker.say(text); EventLog.add(ctx, "Said: $text") }
+
     /** For the "Say battery now" button. Returns what was said, for on-screen feedback. */
     fun sayNow(): String {
         val bm = ctx.getSystemService(BluetoothManager::class.java)
         val dev = if (permitted(ctx)) runCatching { bm.adapter?.bondedDevices?.filter(::matches) }.getOrNull().orEmpty() else emptyList()
         val connected = BoostService.outputs(ctx).any { prefs.glassesName.isBlank() || it.contains(prefs.glassesName, true) }
         val level = dev.map(::readLevel).firstOrNull { it >= 0 } ?: if (connected) prefs.lastBattery else -1
-        if (connected && level >= 0) prefs.lastBattery = level
+        if (connected && level >= 0) { prefs.lastBattery = level; BatteryHistory.add(ctx, level) }
         val text = when {
             !connected -> "Glasses aren't connected."
             level >= 0 -> "Glasses battery $level percent."

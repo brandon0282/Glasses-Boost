@@ -22,6 +22,8 @@ class BoostService : Service() {
         const val ACTION_NEXT = "next"
         const val ACTION_STOP = "stop"
         const val ACTION_FIND = "find"
+        const val ACTION_SAY = "say"
+        const val ACTION_SOUND_ON = "sound_on"
         private const val CHANNEL = "boost"
         private const val NOTIF_ID = 1
 
@@ -52,12 +54,18 @@ class BoostService : Service() {
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             added.filter { it.type in BT_OUT && it.isSink }.map { it.productName.toString() }.distinct()
-                .forEach { EventLog.add(this@BoostService, "Connected: $it"); battery.glassesAppeared(it) }
+                .forEach {
+                    EventLog.add(this@BoostService, "Connected: $it"); battery.glassesAppeared(it)
+                    if (isGlasses(it)) LeftBehind.onConnected(this@BoostService)
+                }
             evaluate()
         }
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
             removed.filter { it.type in BT_OUT && it.isSink }.map { it.productName.toString() }.distinct()
-                .forEach { EventLog.add(this@BoostService, "Disconnected: $it") }
+                .forEach {
+                    EventLog.add(this@BoostService, "Disconnected: $it")
+                    if (isGlasses(it)) LeftBehind.onDisconnected(this@BoostService, prefs, it)
+                }
             evaluate()
         }
     }
@@ -71,25 +79,72 @@ class BoostService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Boost status", NotificationManager.IMPORTANCE_LOW)
         )
-        startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        goForeground(first = true)
         instance = this
         am.registerAudioDeviceCallback(devices, main)
         am.addOnModeChangedListener(mainExecutor, modeListener)
         EventLog.add(this, "Glasses Boost started")
-        battery = Battery(this, prefs) { listener?.invoke() }
+        battery = Battery(this, prefs) { listener?.invoke(); GlassesWidget.refresh(this) }
         battery.start()
+        autoLoud = AutoLoud(this, prefs) { evaluate() }
+        autoLoud.start()
+        ChargeReminder.schedule(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { prefs.serviceOn = false; stopSelf(); return START_NOT_STICKY }
-            ACTION_FIND -> { Finder.start(this); return START_STICKY }
+            ACTION_STOP -> {
+                prefs.serviceOn = false
+                announce("Sound boost off.")
+                if (!prefs.needsService) { engine.release(); main.postDelayed({ stopSelf() }, 2_500); return START_NOT_STICKY }
+                EventLog.add(this, "Sound boost off (alerts keep running)")
+            }
+            ACTION_SOUND_ON -> {
+                prefs.serviceOn = true
+                announce("Sound boost on. ${prefs.mode.label}.")
+            }
+            ACTION_FIND -> {
+                Finder.start(this); refreshNotification(); main.postDelayed({ refreshNotification() }, 8_000)
+                stopLaterIfOff(); return START_STICKY
+            }
+            ACTION_SAY -> { battery.sayNow(); stopLaterIfOff(); return START_STICKY }
             ACTION_NEXT -> prefs.mode = Mode.entries[(prefs.mode.ordinal + 1) % Mode.entries.size]
         }
-        if (!prefs.serviceOn) { stopSelf(); return START_NOT_STICKY }
+        if (!prefs.needsService) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == null && wantedTypes() != fgTypes) goForeground(first = false)
         evaluate()
         return START_STICKY
     }
+
+    private lateinit var autoLoud: AutoLoud
+    private var fgTypes = 0
+
+    /** Microphone (Auto Loud) and location (remember where) are added only when those features are on and allowed. */
+    private fun wantedTypes(): Int {
+        var t = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        if (prefs.autoLoud && AutoLoud.permitted(this)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (prefs.rememberPlace && LeftBehind.hasLocation(this)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        return t
+    }
+
+    /** Android only lets a service use the mic/location if it asked while the app was on screen; after a reboot it can't. */
+    private fun goForeground(first: Boolean) {
+        val want = wantedTypes()
+        try { startForeground(NOTIF_ID, notification(), want); fgTypes = want }
+        catch (t: Throwable) {
+            if (first) { startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); fgTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE }
+            if (want != fgTypes) EventLog.add(this, "Auto Loud / remember-where are paused until you open the app once")
+        }
+    }
+    val micReady get() = fgTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0
+
+    private fun stopLaterIfOff() = main.postDelayed({ if (!prefs.needsService) stopSelf() }, 12_000)
+    private fun refreshNotification() = getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification())
+
+    /** Spoken on the glasses only (not out of the phone speaker). */
+    private fun announce(text: String) { if (glasses() != null) battery.say(text) }
+
+    private fun isGlasses(name: String) = prefs.glassesName.isBlank() || name.contains(prefs.glassesName.trim(), ignoreCase = true)
 
     private fun glasses(): String? {
         val want = prefs.glassesName.trim()
@@ -112,6 +167,7 @@ class BoostService : Service() {
         val sound = prefs.sound(mode)
         val g = glasses()
         status = when {
+            !prefs.serviceOn -> { engine.release(); "Sound boost off — still watching your glasses" }
             sound == null -> { engine.release(); "Bypass — sound is untouched" }
             prefs.onlyGlasses && g == null -> { engine.release(); "Waiting for \"${prefs.glassesName}\" to connect" }
             engine.apply(sound) -> "${mode.label} — on ${g ?: "all outputs"}"
@@ -120,6 +176,7 @@ class BoostService : Service() {
         if (status != lastLogged && !status.startsWith("Custom")) { EventLog.add(this, "Boost: $status"); lastLogged = status }
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification())
         BoostTile.refresh(this)
+        GlassesWidget.refresh(this)
         listener?.invoke()
     }
 
@@ -133,9 +190,13 @@ class BoostService : Service() {
             .setContentText(status)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Find glasses", svc(ACTION_FIND, 3)).build())
-            .addAction(Notification.Action.Builder(null, "Next preset", svc(ACTION_NEXT, 1)).build())
-            .addAction(Notification.Action.Builder(null, "Turn off", svc(ACTION_STOP, 2)).build())
+            .addAction(Notification.Action.Builder(null, if (Finder.running) "Stop beeping" else "Find glasses", svc(ACTION_FIND, 3)).build())
+            .apply {
+                if (prefs.serviceOn) {
+                    addAction(Notification.Action.Builder(null, "Next preset", svc(ACTION_NEXT, 1)).build())
+                    addAction(Notification.Action.Builder(null, "Sound off", svc(ACTION_STOP, 2)).build())
+                } else addAction(Notification.Action.Builder(null, "Sound on", svc(ACTION_SOUND_ON, 4)).build())
+            }
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .build()
     }
@@ -145,10 +206,12 @@ class BoostService : Service() {
         am.removeOnModeChangedListener(modeListener)
         EventLog.add(this, "Glasses Boost stopped")
         battery.stop()
+        autoLoud.stop()
         engine.release()
         instance = null
         status = "Off"
         BoostTile.refresh(this)
+        GlassesWidget.refresh(this)
         listener?.invoke()
         super.onDestroy()
     }

@@ -6,6 +6,7 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (Prefs(ctx).serviceOn) runCatching { BoostService.start(ctx) }
+        if (Prefs(ctx).needsService) runCatching { BoostService.start(ctx) }
+        ChargeReminder.schedule(ctx)
     }
 }

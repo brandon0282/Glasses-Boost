@@ -20,10 +20,11 @@ class VoiceActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
         val music = getSystemService(AudioManager::class.java).isMusicActive
-        if (music && prefs.longPressBattery) {
-            EventLog.add(this, "Long press during music → saying battery")
+        val action = prefs.longPressAction
+        if (music && action != "OFF") {
+            EventLog.add(this, "Long press during music → ${LongPress.label(action)}")
             cancelVoiceRecognition()
-            (BoostService.instance?.battery ?: Battery(applicationContext, prefs) {}).sayNow()
+            LongPress.run(applicationContext, prefs, action)
         } else {
             val target = Handoff.target(this)
             if (target != null) {
@@ -73,4 +74,37 @@ object Handoff {
     fun label(a: Activity, c: ComponentName): String = runCatching {
         a.packageManager.getApplicationLabel(a.packageManager.getApplicationInfo(c.packageName, 0)).toString()
     }.getOrDefault(c.packageName)
+}
+
+/** What a long press does while music plays. */
+object LongPress {
+    val OPTIONS = listOf("BATTERY", "TIME", "TIME_BATTERY", "NEXT_TRACK", "TOGGLE_LOUD", "OFF")
+    fun label(a: String) = when (a) {
+        "BATTERY" -> "Say battery level"; "TIME" -> "Say the time"; "TIME_BATTERY" -> "Say time and battery"
+        "NEXT_TRACK" -> "Next track"; "TOGGLE_LOUD" -> "Switch Normal ↔ Loud"; else -> "Off (open voice app)"
+    }
+
+    fun run(ctx: android.content.Context, prefs: Prefs, a: String) {
+        val battery = BoostService.instance?.battery ?: Battery(ctx, prefs) {}
+        fun time() = "It's " + java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date()) + "."
+        when (a) {
+            "BATTERY" -> battery.sayNow()
+            "TIME" -> battery.say(time())
+            "TIME_BATTERY" -> {
+                val lvl = prefs.lastBattery
+                battery.say(time() + if (lvl >= 0) " Glasses battery $lvl percent." else "")
+            }
+            "NEXT_TRACK" -> {
+                val am = ctx.getSystemService(AudioManager::class.java)
+                for (act in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                    am.dispatchMediaKeyEvent(android.view.KeyEvent(act, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+            }
+            "TOGGLE_LOUD" -> {
+                prefs.mode = if (prefs.mode == Mode.LOUD) Mode.NORMAL else Mode.LOUD
+                EventLog.add(ctx, "Preset: ${prefs.mode.label} (long press)")
+                BoostService.instance?.evaluate()
+                battery.say("${prefs.mode.label} mode.")
+            }
+        }
+    }
 }
