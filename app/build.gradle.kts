@@ -13,8 +13,8 @@ android {
         applicationId = "dev.bws.glassesboost"
         minSdk = 28 // DynamicsProcessing
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // Release key lives outside the repo; falls back to the debug key for anyone else building it.

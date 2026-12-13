@@ -1,7 +1,17 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
-        <path android:fillColor="#FFFFFFFF"
-            android:pathData="M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z"/>
-    </group>
+    <!-- lenses -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:fillColor="#33FFFFFF" android:strokeLineJoin="round"
+        android:pathData="M27,46 L49,46 Q51,46 51,48 L50,56 Q49,64 41,64 L35,64 Q28,64 27,57 L26,48 Q26,46 27,46 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:fillColor="#33FFFFFF" android:strokeLineJoin="round"
+        android:pathData="M81,46 L59,46 Q57,46 57,48 L58,56 Q59,64 67,64 L73,64 Q80,64 81,57 L82,48 Q82,46 81,46 Z" />
+    <!-- bridge -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M51,49 Q54,45 57,49" />
+    <!-- temples -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M26,48 L21,45 M82,48 L87,45" />
+    <!-- small sound waves above: these are audio glasses -->
+    <path android:strokeColor="#CCFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M47,36 Q54,31 61,36 M43,31 Q54,23 65,31" />
 </vector>

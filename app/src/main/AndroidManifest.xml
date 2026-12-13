@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- All normal (install-time) permissions. No internet, no Bluetooth, no location. -->
+    <!-- No internet, no location. Nearby devices is only used to hear the glasses' battery level. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Optional: only for the Activity log's button events. Not grantable by apps; granted once via adb. -->
+    <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
+
+    <!-- Needed to see (and hand the long press to) the other voice-button apps, e.g. onbrandAUTO. -->
+    <queries>
+        <intent><action android:name="android.intent.action.VOICE_COMMAND" /></intent>
+    </queries>
 
     <application
         android:label="Glasses Boost"
@@ -23,6 +33,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".VoiceActivity" android:exported="true" android:label="Glasses Boost"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" android:launchMode="singleInstance">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".LogActivity" android:exported="false" android:label="Activity log" />
 
         <service android:name=".BoostService" android:exported="false"
             android:foregroundServiceType="specialUse">

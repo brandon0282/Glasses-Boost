@@ -18,6 +18,22 @@ class Prefs(ctx: Context) {
         get() = p.getString("glasses_name", "AIWA") ?: "AIWA"
         set(v) { p.edit().putString("glasses_name", v).apply() }
 
+    var announceConnect: Boolean
+        get() = p.getBoolean("announce_connect", true)
+        set(v) { p.edit().putBoolean("announce_connect", v).apply() }
+    var lowWarnings: Boolean
+        get() = p.getBoolean("low_warnings", true)
+        set(v) { p.edit().putBoolean("low_warnings", v).apply() }
+    var longPressBattery: Boolean
+        get() = p.getBoolean("long_press_battery", true)
+        set(v) { p.edit().putBoolean("long_press_battery", v).apply() }
+    var handoff: String
+        get() = p.getString("handoff", "") ?: ""
+        set(v) { p.edit().putString("handoff", v).apply() }
+    var lastBattery: Int
+        get() = p.getInt("last_battery", -1)
+        set(v) { p.edit().putInt("last_battery", v).apply() }
+
     var custom: Sound
         get() {
             val d = Sound.LOUD

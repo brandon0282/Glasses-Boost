@@ -26,6 +26,51 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var powerSwitch: Switch
     private lateinit var outputsText: TextView
+    private lateinit var batteryText: TextView
+    private lateinit var allowButton: Button
+    private lateinit var findButton: Button
+    private lateinit var guide: LinearLayout
+    private lateinit var handoffText: TextView
+
+    /** The button map, as a small table: state, then press -> result. */
+    private fun renderGuide() {
+        guide.removeAllViews()
+        val other = Handoff.target(this)?.let { Handoff.label(this, it) } ?: "your assistant app"
+        val ownsLongPress = packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_VOICE_COMMAND), 0)
+            ?.activityInfo?.packageName == packageName
+        val lpMusic = if (prefs.longPressBattery) "Says battery level" else "Opens $other"
+        val rows = listOf(
+            "Idle (nothing playing)" to listOf("Single tap" to "Play last app (OnePlus skips the first one after turning on)",
+                "Double tap" to "Next track", "Triple tap" to "Previous track", "Long press" to "Opens $other"),
+            "Music playing" to listOf("Single tap" to "Pause / play", "Double tap" to "Next track",
+                "Triple tap" to "Previous track", "Long press" to lpMusic),
+            "On a phone call" to listOf("Single tap" to "Hang up", "Double / triple / long" to "Nothing (handled by the glasses)"),
+        )
+        for ((state, presses) in rows) {
+            guide.addView(TextView(this).apply {
+                text = state; textSize = 14f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, dp(2))
+            })
+            for ((press, result) in presses) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(2), 0, dp(2)) }
+                row.addView(TextView(this).apply { text = press; textSize = 14f; setTextColor(Color.WHITE) },
+                    LinearLayout.LayoutParams(dp(130), WRAP_CONTENT))
+                row.addView(TextView(this).apply { text = result; textSize = 14f; setTextColor(dim) },
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                guide.addView(row)
+            }
+        }
+        handoffText.text = if (ownsLongPress)
+            "Long press is handled by Glasses Boost. Other times it's passed to $other."
+        else "To use this, the next long press will ask which app to use: pick Glasses Boost and tap Always. Other times it's passed on to $other, so Samantha still works."
+    }
+
+    private fun renderFind() {
+        val on = Finder.running
+        findButton.text = if (on) "Stop beeping" else "Find my glasses"
+        findButton.background = GradientDrawable().apply {
+            setColor(if (on) Color.parseColor("#D1242F") else accent); cornerRadius = dp(12).toFloat()
+        }
+    }
     private val modeButtons = mutableMapOf<Mode, Button>()
     private val sliders = mutableListOf<Slider>()
 
@@ -103,6 +148,26 @@ class MainActivity : Activity() {
             addView(hint("Normal = the curve we measured on the Mac. Loud = noisy places. Max = as loud as the speakers go before they distort. Bypass = sound untouched."))
         })
 
+        // Find my glasses
+        col.addView(section().apply {
+            addView(label("Lost them?"))
+            val findMsg = TextView(this@MainActivity).apply {
+                textSize = 15f; setTextColor(Color.WHITE); setPadding(0, dp(8), 0, 0); visibility = View.GONE
+            }
+            findButton = Button(this@MainActivity).apply {
+                isAllCaps = false; setTextColor(Color.WHITE); textSize = 17f
+                setOnClickListener {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                    findMsg.text = Finder.start(this@MainActivity)
+                    findMsg.visibility = View.VISIBLE
+                    renderFind()
+                }
+            }
+            addView(findButton, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)).apply { topMargin = dp(4) })
+            addView(findMsg)
+            addView(hint("Plays 10 loud beeps on the glasses at full volume (about 6 seconds), then puts your volume back. The glasses must be on and connected."))
+        })
+
         // Fine tune
         col.addView(section().apply {
             addView(label("Fine-tune (moving a slider switches to Custom)"))
@@ -138,9 +203,91 @@ class MainActivity : Activity() {
             addView(outputsText)
         })
 
+        // Glasses button
+        col.addView(section().apply {
+            addView(label("Glasses button"))
+            addView(Switch(this@MainActivity).apply {
+                text = "Long press while music plays: say battery level"; textSize = 16f; setTextColor(Color.WHITE)
+                isChecked = prefs.longPressBattery
+                setOnCheckedChangeListener { _, on -> prefs.longPressBattery = on; renderGuide() }
+            })
+            handoffText = hint("")
+            addView(handoffText)
+            addView(label("Button guide"))
+            guide = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            addView(guide)
+            addView(hint("Measured on this phone (Dec 13). Taps go to the music app that played last. During a call the glasses handle the button themselves — only the single tap reaches the phone."))
+        })
+
+        // Battery
+        col.addView(section().apply {
+            addView(label("Battery"))
+            addView(Switch(this@MainActivity).apply {
+                text = "Say battery level when the glasses turn on"; textSize = 16f; setTextColor(Color.WHITE)
+                isChecked = prefs.announceConnect
+                setOnCheckedChangeListener { _, on -> prefs.announceConnect = on; if (on) askNearby() }
+            })
+            addView(Switch(this@MainActivity).apply {
+                text = "Warn me at 20% and 10%"; textSize = 16f; setTextColor(Color.WHITE)
+                isChecked = prefs.lowWarnings
+                setOnCheckedChangeListener { _, on -> prefs.lowWarnings = on; if (on) askNearby() }
+            })
+            allowButton = Button(this@MainActivity).apply {
+                text = "Allow Nearby devices (needed to read the glasses' battery)"; isAllCaps = false; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(10).toFloat() }
+                setOnClickListener { askNearby() }
+            }
+            addView(allowButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            val sayFeedback = TextView(this@MainActivity).apply {
+                textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(8), 0, 0); visibility = View.GONE
+            }
+            addView(Button(this@MainActivity).apply {
+                text = "Say battery now"; isAllCaps = false; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(10).toFloat() }
+                setOnClickListener { btn ->
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                    val b = BoostService.instance?.battery
+                    val said = b?.sayNow() ?: "Turn Boost on first. Battery announcements run with it."
+                    // Visible feedback: button dims and changes label, the spoken line appears underneath.
+                    isEnabled = false; text = if (b != null) "Speaking…" else "Boost is off"; alpha = 0.6f
+                    sayFeedback.text = (if (b != null) "🔊 " else "") + said
+                    sayFeedback.visibility = View.VISIBLE
+                    sayFeedback.alpha = 0f; sayFeedback.animate().alpha(1f).setDuration(200).start()
+                    btn.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).withEndAction {
+                        btn.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    }.start()
+                    btn.postDelayed({ isEnabled = true; text = "Say battery now"; alpha = 1f; renderBattery() }, 3000)
+                }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+            addView(sayFeedback)
+            batteryText = hint("")
+            addView(batteryText)
+            addView(hint("Announcements run while Boost is on (Bypass counts). The glasses report battery in 10% steps."))
+        })
+
+        col.addView(Button(this).apply {
+            text = "Activity log"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
+            background = GradientDrawable().apply { setColor(Color.parseColor("#2A313C")); cornerRadius = dp(12).toFloat() }
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity, LogActivity::class.java)) }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(52)).apply { bottomMargin = dp(12) })
+
         col.addView(section().apply {
             addView(label("Quick Settings tile"))
             addView(hint("Swipe down twice → pencil (edit) → drag \"Glasses Boost\" into your tiles. Tap it to cycle Normal → Loud → Max → Custom → Bypass. Long-press it to open this screen."))
+            addView(label("Updates"))
+            val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+            addView(hint("You have version $version. The button opens the releases page in your browser; if the newest version listed there is higher, download the .apk and install it over this one (settings are kept)."))
+            addView(Button(this@MainActivity).apply {
+                text = "Check for updates"; isAllCaps = false; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(10).toFloat() }
+                setOnClickListener {
+                    runCatching {
+                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://github.com/brandon0282/Glasses-Boost/releases/latest")))
+                    }.onFailure { status.text = "No browser found to open the releases page." }
+                }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
             addView(label("Ears"))
             addView(hint("Open-ear speakers: people near you hear Max too, and it's still loud right by your ears — use Max in bursts, not all day."))
         })
@@ -159,7 +306,29 @@ class MainActivity : Activity() {
     }
     private fun hint(t: String) = TextView(this).apply { text = t; textSize = 13f; setTextColor(dim); setPadding(0, dp(6), 0, 0) }
 
+    private fun askNearby() {
+        if (!Battery.permitted(this) && android.os.Build.VERSION.SDK_INT >= 31)
+            requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 7)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        renderBattery()
+    }
+
+    private fun renderBattery() {
+        val ok = Battery.permitted(this)
+        allowButton.visibility = if (ok) View.GONE else View.VISIBLE
+        val last = prefs.lastBattery
+        batteryText.text = when {
+            !ok -> "Battery announcements are waiting for the Nearby devices permission."
+            last >= 0 -> "Last reported glasses battery: $last%"
+            else -> "Battery will show here after the glasses next connect."
+        }
+    }
+
     private fun pick(m: Mode) {
+        if (m != prefs.mode) EventLog.add(this, "Preset: ${m.label}")
         prefs.mode = m
         if (prefs.serviceOn && BoostService.instance == null) BoostService.start(this) else BoostService.instance?.evaluate()
         render()
@@ -187,16 +356,21 @@ class MainActivity : Activity() {
         sliders.forEach { it.load(s) }
         val outs = BoostService.outputs(this)
         outputsText.text = "Bluetooth outputs now: " + (outs.joinToString().ifEmpty { "none" })
+        renderBattery()
+        renderFind()
+        renderGuide()
     }
 
     override fun onResume() {
         super.onResume()
-        BoostService.listener = { runOnUiThread { if (!isFinishing) { status.text = if (prefs.serviceOn) BoostService.status else "Off"; powerSwitch.isChecked = prefs.serviceOn && BoostService.instance != null; renderButtons(); outputsText.text = "Bluetooth outputs now: " + (BoostService.outputs(this).joinToString().ifEmpty { "none" }) } } }
+        BoostService.listener = { runOnUiThread { if (!isFinishing) { status.text = if (prefs.serviceOn) BoostService.status else "Off"; powerSwitch.isChecked = prefs.serviceOn && BoostService.instance != null; renderButtons(); renderBattery(); outputsText.text = "Bluetooth outputs now: " + (BoostService.outputs(this).joinToString().ifEmpty { "none" }) } } }
+        Finder.listener = { runOnUiThread { if (!isFinishing) renderFind() } }
         render()
     }
 
     override fun onPause() {
         BoostService.listener = null
+        Finder.listener = null
         super.onPause()
     }
 }

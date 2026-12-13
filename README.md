@@ -1,6 +1,6 @@
 # Glasses Boost
 
-A tiny Android app (about 60 KB, no internet permission) that makes Bluetooth audio glasses louder and clearer in noisy places.
+A tiny Android app (about 120 KB, no internet permission) for Bluetooth audio glasses: louder and clearer sound in noisy places, battery announcements, a finder beep, and a smarter long press.
 It was tuned for Aiwa AI5015 audio glasses, but works with any Bluetooth headphones or glasses.
 
 ## What it does
@@ -19,15 +19,25 @@ It applies Android's built-in audio processor to everything the phone plays. The
 - **Only when my glasses are connected:** the effect switches on and off automatically, matched by Bluetooth device name.
 - **Sliders:** Boost, Squeeze (compression), Bass cut, Bass, Voice, Clarity and Treble.
 
+## More features
+- **Battery announcements:** "Glasses connected. Battery 70 percent." when the glasses turn on, warnings at 20% and 10%, and a **Say battery now** button.
+- **Find my glasses:** 10 loud warbling beeps on the glasses at full volume (then your volume is put back). Also in the notification.
+- **Smarter long press:** while music plays, a long press on the glasses says the battery level. At other times it's passed on to your usual voice app, so nothing else changes. On first use Android asks which app handles the button: pick Glasses Boost, then Always.
+- **Button guide:** what each tap and long press does when idle, during music and on a call (measured on a OnePlus Open).
+- **Activity log:** a live list of what the app did (connections, battery reports, announcements, presets). Optionally it also shows the glasses' button presses and which app received them; that needs log access granted once from a computer with `adb shell pm grant dev.bws.glassesboost android.permission.READ_LOGS` (on OnePlus, first turn on Developer options → Disable permission monitoring).
+- **Check for updates:** opens this repo's latest release.
+
 ## Why it gets louder without crackling
 Tiny speakers can't play deep bass, so cutting it frees up loudness for voices. Compression brings quiet parts up,
 and the limiter holds peaks just under full scale. With the phone at full volume, the glasses' own amplifier is the hard limit.
 
 ## Install
-Download `Glasses-Boost-1.0.apk` from [Releases](../../releases), open it, and allow installs from your browser if asked.
+Download the latest `Glasses-Boost-x.y.apk` from [Releases](../../releases), open it, and allow installs from your browser if asked.
 Requires Android 9 or newer.
 
-Permissions are all install-time: modify audio settings, a foreground service, and start at boot. It has no internet, Bluetooth or location access.
+Permissions: modify audio settings, a foreground service and start at boot (granted at install), **Nearby devices** (asked once, only to read the glasses' battery), and optional log access for the Activity log (granted with adb, never by the app itself). No internet or location access.
+
+Some antivirus apps (e.g. Norton) flag sideloaded apps with these permissions as "suspicious". It's a false positive: the source is all here.
 
 ## Build
 `./gradlew assembleRelease` (JDK 17–21).
