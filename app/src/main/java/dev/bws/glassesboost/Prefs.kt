@@ -6,7 +6,7 @@ class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("boost", Context.MODE_PRIVATE)
 
     /** The background service also runs with the sound boost off, to keep the glasses alerts and announcements working. */
-    val needsService get() = serviceOn || leftBehind || announceConnect || lowWarnings
+    val needsService get() = serviceOn || leftBehind || announceConnect || lowWarnings || FindWatch.armed
 
     var serviceOn: Boolean
         get() = p.getBoolean("service_on", false)
@@ -70,6 +70,14 @@ class Prefs(ctx: Context) {
     var chargeMinutes: Int // minutes after midnight
         get() = p.getInt("charge_minutes", 21 * 60)
         set(v) { p.edit().putInt("charge_minutes", v).apply() }
+
+    /** When the last left-behind alert fired (0 = none showing). Cleared when the glasses reconnect or on Dismiss. */
+    var leftAlertAt: Long
+        get() = p.getLong("left_alert_at", 0L)
+        set(v) { p.edit().putLong("left_alert_at", v).apply() }
+    var leftAlertText: String
+        get() = p.getString("left_alert_text", "") ?: ""
+        set(v) { p.edit().putString("left_alert_text", v).apply() }
 
     var lastBattery: Int
         get() = p.getInt("last_battery", -1)

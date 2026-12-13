@@ -66,9 +66,15 @@ class MainActivity : Activity() {
 
     private fun renderFind() {
         val on = Finder.running
-        findButton.text = if (on) "Stop beeping" else "Find glasses"
+        val listening = !on && FindWatch.armed
+        findButton.text = when {
+            on -> "Stop beeping"
+            listening -> FindWatch.secondsLeft().let { "Listening %d:%02d".format(it / 60, it % 60) }
+            else -> "Find glasses"
+        }
         findButton.background = GradientDrawable().apply {
-            setColor(if (on) Color.parseColor("#D1242F") else accent); cornerRadius = dp(10).toFloat()
+            setColor(when { on -> Color.parseColor("#D1242F"); listening -> Color.parseColor("#9E6A03"); else -> accent })
+            cornerRadius = dp(10).toFloat()
         }
     }
     private val modeButtons = mutableMapOf<Mode, Button>()
@@ -145,6 +151,31 @@ class MainActivity : Activity() {
             addView(powerSwitch)
         })
 
+        // Left-behind card (only after an alert, until they reconnect or it's dismissed)
+        leftCard = card().apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2D1517")); cornerRadius = dp(16).toFloat(); setStroke(dp(1), Color.parseColor("#D1242F"))
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = "Did you leave your glasses behind?"; textSize = 16f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            })
+            leftCardText = TextView(this@MainActivity).apply { textSize = 13.5f; setTextColor(Color.parseColor("#F0B7B7")); setPadding(0, dp(4), 0, 0) }
+            addView(leftCardText)
+            val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+            leftCardMaps = chip("Open in Maps", accent) { runCatching { LeftBehind.mapsIntent(this@MainActivity, prefs).send() } }
+            val find = chip("Find glasses", Color.parseColor("#D1242F")) {
+                feedback.text = FindWatch.press(this@MainActivity); feedback.visibility = View.VISIBLE; renderFind()
+            }
+            val dismiss = chip("Dismiss", raised) {
+                prefs.leftAlertAt = 0L; Alerts.cancel(this@MainActivity, Alerts.ID_LEFT); renderExtras()
+            }
+            for ((i, b) in listOf(leftCardMaps, find, dismiss).withIndex())
+                row.addView(b, LinearLayout.LayoutParams(0, dp(40), 1f).apply { if (i > 0) marginStart = dp(6) })
+            addView(row)
+            visibility = View.GONE
+        }
+        col.addView(leftCard)
+
         // Sound: presets + collapsible equalizer
         col.addView(card().apply {
             addView(label("Sound preset", top = 0))
@@ -187,7 +218,7 @@ class MainActivity : Activity() {
             val actions = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
             sayButton = chip("Say battery", accent) { sayBattery() }
             findButton = chip("Find glasses", accent) {
-                feedback.text = Finder.start(this@MainActivity); feedback.visibility = View.VISIBLE; renderFind()
+                feedback.text = FindWatch.press(this@MainActivity); feedback.visibility = View.VISIBLE; renderFind()
             }
             val logButton = chip("Activity log", raised) {
                 startActivity(android.content.Intent(this@MainActivity, LogActivity::class.java))
@@ -233,18 +264,22 @@ class MainActivity : Activity() {
             divider(this)
             leftSummary = expandable(this, "Left-behind alert") {
                 addView(toggle("Alert me if the glasses drop off unexpectedly", prefs.leftBehind) {
-                    prefs.leftBehind = it; if (it) { askNotify(); BoostService.start(this@MainActivity) }; renderExtras()
+                    prefs.leftBehind = it; if (it) { askNotify(); LogWatch.ensure(this@MainActivity); BoostService.start(this@MainActivity) } else LogWatch.stop(); renderExtras()
                 })
                 addView(toggle("Remember where they were last connected", prefs.rememberPlace) {
                     prefs.rememberPlace = it; if (it) askLocation() else BoostService.start(this@MainActivity); renderExtras()
                 })
+                detectText = TextView(this@MainActivity).apply {
+                    textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+                addView(detectText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
                 lastSeenText = small("")
                 addView(lastSeenText)
                 mapsButton = chip("Open last-seen place in Maps", accent) {
                     runCatching { LeftBehind.mapsIntent(this@MainActivity, prefs).send() }
                 }
                 addView(mapsButton, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)).apply { topMargin = dp(6) })
-                addView(small("Waits 20 seconds in case they reconnect. No alert when you switch them off yourself or the battery ran out (that check uses the log access from the Activity log setup; without it you may also get an alert after switching them off)."))
+                addView(small("Waits 20 seconds in case they reconnect. No alert if the battery ran out. After an app update or phone restart, open the app once and allow log access so power-off detection turns back on."))
             }
         })
 
@@ -395,6 +430,10 @@ class MainActivity : Activity() {
     private lateinit var chargeTime: Button
     private lateinit var leftSummary: TextView
     private lateinit var lastSeenText: TextView
+    private lateinit var detectText: TextView
+    private lateinit var leftCard: LinearLayout
+    private lateinit var leftCardText: TextView
+    private lateinit var leftCardMaps: Button
     private lateinit var mapsButton: Button
     private lateinit var autoSummary: TextView
     private lateinit var autoText: TextView
@@ -418,6 +457,22 @@ class MainActivity : Activity() {
         }
         if (prefs.rememberPlace && !LeftBehind.hasLocation(this)) lastSeenText.append("\nWaiting for the location permission.")
         mapsButton.visibility = if (hasPlace) View.VISIBLE else View.GONE
+        val showLeft = prefs.leftAlertAt > 0
+        leftCard.visibility = if (showLeft) View.VISIBLE else View.GONE
+        if (showLeft) {
+            leftCardText.text = prefs.leftAlertText + if (hasPlace) " Maps shows where your phone was when they dropped off." else ""
+            leftCardMaps.visibility = if (hasPlace) View.VISIBLE else View.GONE
+        }
+        val (dText, dColor) = when {
+            !prefs.leftBehind -> "" to 0
+            LogWatch.readable() -> "●  Power-off detection: ON\nNo alert when you switch the glasses off." to Color.parseColor("#3FB950")
+            LogWatch.running -> "●  Power-off detection: checking…\nIf Android asks about log access, tap Allow." to Color.parseColor("#D29922")
+            else -> "●  Power-off detection: OFF\nOpen this app and allow log access, or you'll also get an alert when you switch them off." to Color.parseColor("#D29922")
+        }
+        detectText.visibility = if (dText.isEmpty()) View.GONE else View.VISIBLE
+        detectText.text = dText
+        detectText.setTextColor(dColor)
+        detectText.background = GradientDrawable().apply { setColor((dColor and 0x00FFFFFF) or 0x22000000); cornerRadius = dp(10).toFloat() }
         val micOk = AutoLoud.permitted(this)
         autoSummary.text = if (!prefs.autoLoud) "Off" else if (!micOk) "Needs mic" else "On"
         val ready = BoostService.instance?.micReady == true
@@ -487,6 +542,20 @@ class MainActivity : Activity() {
             last >= 0 -> "Glasses battery\nConnected"
             else -> "Glasses battery\nShows after the next report"
         }
+            if (connected) LogWatch.rssi(prefs.glassesName)?.let { dbm ->
+            val bars = when { dbm >= -65 -> 4; dbm >= -75 -> 3; dbm >= -83 -> 2; else -> 1 }
+            val level = when (bars) { 4, 3 -> Color.parseColor("#3FB950"); 2 -> Color.parseColor("#D29922"); else -> Color.parseColor("#F85149") }
+            val sb = android.text.SpannableStringBuilder(batteryText.text).append("  ")
+            val glyphs = "▂▄▆█"
+            for ((k, g) in glyphs.withIndex()) {
+                val st = sb.length; sb.append(g)
+                sb.setSpan(android.text.style.ForegroundColorSpan(if (k < bars) level else Color.parseColor("#3A414D")),
+                    st, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val st = sb.length; sb.append(" $dbm dBm")
+            sb.setSpan(android.text.style.ForegroundColorSpan(level), st, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            batteryText.text = sb
+        }
     }
 
     private fun renderOutputs() {
@@ -544,12 +613,18 @@ class MainActivity : Activity() {
         super.onResume()
         BoostService.listener = { runOnUiThread { if (!isFinishing) { status.text = statusLine(); powerSwitch.isChecked = prefs.serviceOn && BoostService.instance != null; renderButtons(); renderBattery(); renderOutputs(); renderExtras() } } }
         Finder.listener = { runOnUiThread { if (!isFinishing) renderFind() } }
+        ticker.removeCallbacksAndMessages(null); ticker.postDelayed(tick, 2_000)
         if ((prefs.leftBehind || prefs.chargeReminder) && !Alerts.canNotify(this) && !askedNotify) { askedNotify = true; askNotify() }
+        LogWatch.ensure(this) // must start while the app is on screen (power-off detection + signal meter)
         if (prefs.needsService) BoostService.start(this) // re-grants mic/location to the service after a reboot
         render()
     }
 
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable { override fun run() { if (!isFinishing) { renderExtras(); renderFind(); renderBattery(); ticker.postDelayed(this, 2_000) } } }
+
     override fun onPause() {
+        ticker.removeCallbacksAndMessages(null)
         BoostService.listener = null
         Finder.listener = null
         super.onPause()

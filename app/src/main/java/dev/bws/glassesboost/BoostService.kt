@@ -56,7 +56,7 @@ class BoostService : Service() {
             added.filter { it.type in BT_OUT && it.isSink }.map { it.productName.toString() }.distinct()
                 .forEach {
                     EventLog.add(this@BoostService, "Connected: $it"); battery.glassesAppeared(it)
-                    if (isGlasses(it)) LeftBehind.onConnected(this@BoostService)
+                    if (isGlasses(it)) { LeftBehind.onConnected(this@BoostService); FindWatch.onGlassesConnected(this@BoostService) }
                 }
             evaluate()
         }
@@ -64,7 +64,10 @@ class BoostService : Service() {
             removed.filter { it.type in BT_OUT && it.isSink }.map { it.productName.toString() }.distinct()
                 .forEach {
                     EventLog.add(this@BoostService, "Disconnected: $it")
-                    if (isGlasses(it)) LeftBehind.onDisconnected(this@BoostService, prefs, it)
+                    if (isGlasses(it)) {
+                        if (Finder.running) { Finder.stop(); EventLog.add(this@BoostService, "Find my glasses: stopped (they disconnected)") }
+                        LeftBehind.onDisconnected(this@BoostService, prefs, it)
+                    }
                 }
             evaluate()
         }
@@ -104,7 +107,7 @@ class BoostService : Service() {
                 announce("Sound boost on. ${prefs.mode.label}.")
             }
             ACTION_FIND -> {
-                Finder.start(this); refreshNotification(); main.postDelayed({ refreshNotification() }, 8_000)
+                FindWatch.press(this); refreshNotification(); main.postDelayed({ refreshNotification() }, 8_000)
                 stopLaterIfOff(); return START_STICKY
             }
             ACTION_SAY -> { battery.sayNow(); stopLaterIfOff(); return START_STICKY }
@@ -139,7 +142,7 @@ class BoostService : Service() {
     val micReady get() = fgTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0
 
     private fun stopLaterIfOff() = main.postDelayed({ if (!prefs.needsService) stopSelf() }, 12_000)
-    private fun refreshNotification() = getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification())
+    fun refreshNotification() = getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification())
 
     /** Spoken on the glasses only (not out of the phone speaker). */
     private fun announce(text: String) { if (glasses() != null) battery.say(text) }
@@ -190,7 +193,7 @@ class BoostService : Service() {
             .setContentText(status)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, if (Finder.running) "Stop beeping" else "Find glasses", svc(ACTION_FIND, 3)).build())
+            .addAction(Notification.Action.Builder(null, if (Finder.running) "Stop beeping" else if (FindWatch.armed) "Stop listening" else "Find glasses", svc(ACTION_FIND, 3)).build())
             .apply {
                 if (prefs.serviceOn) {
                     addAction(Notification.Action.Builder(null, "Next preset", svc(ACTION_NEXT, 1)).build())
@@ -207,6 +210,7 @@ class BoostService : Service() {
         EventLog.add(this, "Glasses Boost stopped")
         battery.stop()
         autoLoud.stop()
+        LogWatch.stop()
         engine.release()
         instance = null
         status = "Off"

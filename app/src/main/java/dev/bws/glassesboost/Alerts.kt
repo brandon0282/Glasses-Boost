@@ -56,21 +56,32 @@ object LeftBehind {
     fun hasLocation(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** Why the link dropped, from the Bluetooth stack's log (needs log access). null = unknown. */
-    private fun reasonFromLog(name: String): String? = runCatching {
-        val p = ProcessBuilder("logcat", "-d", "-s", "bt_btm_sec").redirectErrorStream(true).start()
-        val text = BufferedReader(InputStreamReader(p.inputStream)).readText(); p.destroy()
-        Regex("""Disconnection complete .*name:${Regex.escape(name)}.* reason:(HCI_\w+)""").findAll(text).lastOrNull()?.groupValues?.get(1)
-    }.getOrNull()
+    /**
+     * Reads the system log around the disconnect. Android's Bluetooth stack logs
+     * "Got uncommon disconnection reason:HCI_ERR_CONNECTION_TOUT" when a link times out (out of range),
+     * but logs nothing for a normal power-off from the glasses' button.
+     * readable = false when the app can't see other apps' log lines (log access not granted/approved).
+     */
+    private data class Verdict(val readable: Boolean, val timeout: String?)
+    private val TIMEOUTS = setOf("HCI_ERR_CONNECTION_TOUT", "HCI_ERR_LMP_RESPONSE_TIMEOUT", "HCI_ERR_LMP_ERR_TRANS_COLLISION", "HCI_ERR_UNSPECIFIED")
 
-    private val ON_PURPOSE = setOf("HCI_ERR_PEER_USER", "HCI_ERR_REMOTE_POWER_OFF", "HCI_ERR_CONN_CAUSE_LOCAL_HOST", "HCI_ERR_REMOTE_LOW_RESOURCE")
-    private fun reasonText(r: String?) = when (r) {
-        null -> "reason unknown"
-        "HCI_ERR_CONNECTION_TOUT", "HCI_ERR_LMP_RESPONSE_TIMEOUT", "HCI_ERR_LMP_ERR_TRANS_COLLISION" -> "signal lost / out of range"
-        "HCI_ERR_PEER_USER", "HCI_ERR_REMOTE_POWER_OFF" -> "glasses turned off"
-        "HCI_ERR_CONN_CAUSE_LOCAL_HOST" -> "phone ended the link"
-        else -> r.removePrefix("HCI_ERR_").lowercase().replace('_', ' ')
-    }
+    private fun readVerdict(atMs: Long): Verdict = runCatching {
+        val from = (atMs - 8_000) / 1000.0; val to = (atMs + 5_000) / 1000.0
+        val p = ProcessBuilder("logcat", "-d", "-v", "epoch", "-T", String.format(Locale.US, "%.3f", from))
+            .redirectErrorStream(true).start()
+        val me = android.os.Process.myPid()
+        var readable = false; var timeout: String? = null
+        val rx = Regex("""uncommon disconnection reason:(HCI_\w+)""")
+        val ws = Regex("\\s+")
+        p.inputStream.bufferedReader().forEachLine { line ->
+            val f = line.trim().split(ws, limit = 4)
+            val t = f.getOrNull(0)?.toDoubleOrNull() ?: return@forEachLine
+            if (f.getOrNull(1)?.toIntOrNull()?.let { it != me } == true) readable = true
+            if (t in from..to) rx.find(line)?.groupValues?.get(1)?.takeIf { it in TIMEOUTS }?.let { timeout = it }
+        }
+        p.destroy()
+        Verdict(readable, timeout)
+    }.getOrDefault(Verdict(false, null))
 
     fun onDisconnected(ctx: Context, prefs: Prefs, name: String) {
         val app = ctx.applicationContext
@@ -83,13 +94,19 @@ object LeftBehind {
         // Give a flaky link 20 s to come back, then decide.
         main.postDelayed({
             if (BoostService.outputs(app).any { it == name }) return@postDelayed
+            val droppedAt = prefs.lastSeenTime
             Thread {
-                val reason = reasonFromLog(name)
+                // Prefer the live stream (works in the background); fall back to a one-off read.
+                val v = if (LogWatch.readable()) Verdict(true, LogWatch.timeoutNear(droppedAt, TIMEOUTS)) else readVerdict(droppedAt)
                 main.post {
-                    EventLog.add(app, "Why they disconnected: ${reasonText(reason)}")
+                    EventLog.add(app, "Why they disconnected: " + when {
+                        !v.readable -> "unknown (no log access — open the app and allow log access; alerting to be safe)"
+                        v.timeout != null -> "signal lost / out of range (${v.timeout})"
+                        else -> "switched off or disconnected normally"
+                    })
                     if (!prefs.leftBehind) return@post
                     val lvl = prefs.lastBattery
-                    if (reason in ON_PURPOSE) return@post
+                    if (v.readable && v.timeout == null) return@post
                     if (lvl in 0..10) { EventLog.add(app, "Left-behind alert skipped: battery was $lvl% (probably ran out)"); return@post }
                     val at = fmt.format(Date(prefs.lastSeenTime))
                     val actions = mutableListOf<Notification.Action>()
@@ -98,14 +115,21 @@ object LeftBehind {
                         Intent(app, BoostService::class.java).setAction(BoostService.ACTION_FIND), PendingIntent.FLAG_IMMUTABLE)).build()
                     Alerts.post(app, Alerts.ID_LEFT, "Did you leave your glasses behind?",
                         "They lost connection at $at${if (lvl >= 0) " with $lvl% battery" else ""}" +
-                            (if (reason == null) ". If you just turned them off, ignore this." else " (${reasonText(reason)})."), actions)
+                            (if (!v.readable) ". If you just turned them off, ignore this." else " (signal lost)."), actions)
+                    prefs.leftAlertAt = System.currentTimeMillis()
+                    prefs.leftAlertText = "They lost connection at $at" + (if (v.readable) " (signal lost)" else "") +
+                        (if (lvl >= 0) " with $lvl% battery." else ".")
+                    BoostService.listener?.invoke()
                     EventLog.add(app, "Left-behind alert shown")
                 }
             }.start()
         }, 20_000)
     }
 
-    fun onConnected(ctx: Context) = Alerts.cancel(ctx, Alerts.ID_LEFT)
+    fun onConnected(ctx: Context) {
+        Alerts.cancel(ctx, Alerts.ID_LEFT)
+        Prefs(ctx).leftAlertAt = 0L
+    }
 
     fun mapsIntent(ctx: Context, prefs: Prefs): PendingIntent {
         val uri = Uri.parse("geo:${prefs.lastSeenLat},${prefs.lastSeenLon}?q=${prefs.lastSeenLat},${prefs.lastSeenLon}(Glasses last connected here)")
