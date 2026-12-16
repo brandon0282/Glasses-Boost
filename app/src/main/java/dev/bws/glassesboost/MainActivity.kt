@@ -262,6 +262,28 @@ class MainActivity : Activity() {
                 addView(small("Uses the last battery report. Checks once a day, give or take 10 minutes."))
             }
             divider(this)
+            idleSummary = expandable(this, "Glasses-still-on reminder") {
+                addView(toggle("Remind me when they're connected but unused", prefs.idleReminder) {
+                    prefs.idleReminder = it; if (it) { askNotify(); BoostService.start(this@MainActivity) }
+                    IdleWatch.settingsChanged(this@MainActivity); renderExtras()
+                })
+                addView(small("Remind after:"))
+                addView(android.widget.RadioGroup(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    for ((i, m) in IdleWatch.OPTIONS.withIndex()) addView(android.widget.RadioButton(this@MainActivity).apply {
+                        id = 2000 + i; text = IdleWatch.label(m); textSize = 14f; setTextColor(Color.WHITE)
+                        buttonTintList = android.content.res.ColorStateList.valueOf(accent)
+                        isChecked = prefs.idleMinutes == m
+                    })
+                    setOnCheckedChangeListener { _, id ->
+                        prefs.idleMinutes = IdleWatch.OPTIONS[id - 2000]; IdleWatch.settingsChanged(this@MainActivity); renderExtras()
+                    }
+                })
+                idleText = small("")
+                addView(idleText)
+                addView(small("Unused means nothing playing, no call and no button press. Android doesn't let apps switch the glasses off or disconnect them, so the reminder's Disconnect button opens Bluetooth settings. Keep on silences it until they're used again."))
+            }
+            divider(this)
             leftSummary = expandable(this, "Left-behind alert") {
                 addView(toggle("Alert me if the glasses drop off unexpectedly", prefs.leftBehind) {
                     prefs.leftBehind = it; if (it) { askNotify(); LogWatch.ensure(this@MainActivity); BoostService.start(this@MainActivity) } else LogWatch.stop(); renderExtras()
@@ -429,6 +451,8 @@ class MainActivity : Activity() {
     private lateinit var chargeSummary: TextView
     private lateinit var chargeTime: Button
     private lateinit var leftSummary: TextView
+    private lateinit var idleSummary: TextView
+    private lateinit var idleText: TextView
     private lateinit var lastSeenText: TextView
     private lateinit var detectText: TextView
     private lateinit var leftCard: LinearLayout
@@ -449,6 +473,16 @@ class MainActivity : Activity() {
         val notifyOk = Alerts.canNotify(this)
         leftSummary.text = if (!prefs.leftBehind) "Off" else if (notifyOk) "On" else "Needs notifications"
         if (prefs.chargeReminder && !notifyOk) chargeSummary.text = "Needs notifications"
+        idleSummary.text = if (!prefs.idleReminder) "Off" else if (notifyOk) IdleWatch.label(prefs.idleMinutes) else "Needs notifications"
+        val tf = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US)
+        val due = IdleWatch.dueAt(this)
+        idleText.text = when {
+            !prefs.idleReminder -> ""
+            !IdleWatch.connected(this) -> "Glasses not connected."
+            IdleWatch.alerted -> "Reminder shown. It stays quiet until the glasses are used again."
+            IdleWatch.lastUsed == 0L || due == 0L -> "Watching."
+            else -> "Last used ${tf.format(java.util.Date(IdleWatch.lastUsed))}. Reminder at ${tf.format(java.util.Date(due))} if they stay unused."
+        }
         val fmt = java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.US)
         val hasPlace = !prefs.lastSeenLat.isNaN()
         lastSeenText.text = when {
@@ -614,7 +648,7 @@ class MainActivity : Activity() {
         BoostService.listener = { runOnUiThread { if (!isFinishing) { status.text = statusLine(); powerSwitch.isChecked = prefs.serviceOn && BoostService.instance != null; renderButtons(); renderBattery(); renderOutputs(); renderExtras() } } }
         Finder.listener = { runOnUiThread { if (!isFinishing) renderFind() } }
         ticker.removeCallbacksAndMessages(null); ticker.postDelayed(tick, 2_000)
-        if ((prefs.leftBehind || prefs.chargeReminder) && !Alerts.canNotify(this) && !askedNotify) { askedNotify = true; askNotify() }
+        if ((prefs.leftBehind || prefs.chargeReminder || prefs.idleReminder) && !Alerts.canNotify(this) && !askedNotify) { askedNotify = true; askNotify() }
         LogWatch.ensure(this) // must start while the app is on screen (power-off detection + signal meter)
         if (prefs.needsService) BoostService.start(this) // re-grants mic/location to the service after a reboot
         render()

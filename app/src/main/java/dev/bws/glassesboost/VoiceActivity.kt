@@ -19,6 +19,7 @@ class VoiceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
+        IdleWatch.touch(applicationContext) // a button press means they're being worn
         val music = getSystemService(AudioManager::class.java).isMusicActive
         val action = prefs.longPressAction
         if (music && action != "OFF") {

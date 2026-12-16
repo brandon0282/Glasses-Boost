@@ -35,7 +35,7 @@ object Alerts {
 
     fun post(ctx: Context, id: Int, title: String, text: String, actions: List<Notification.Action> = emptyList()) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Alerts (left behind, charge reminder)", NotificationManager.IMPORTANCE_HIGH).apply {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Alerts (left behind, glasses still on, charge reminder)", NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(true); vibrationPattern = longArrayOf(0, 300, 150, 300)
         })
         val open = PendingIntent.getActivity(ctx, id, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

@@ -24,6 +24,8 @@ class BoostService : Service() {
         const val ACTION_FIND = "find"
         const val ACTION_SAY = "say"
         const val ACTION_SOUND_ON = "sound_on"
+        const val ACTION_IDLE_KEEP = "idle_keep"
+        const val ACTION_IDLE_SNOOZE = "idle_snooze"
         private const val CHANNEL = "boost"
         private const val NOTIF_ID = 1
 
@@ -56,7 +58,7 @@ class BoostService : Service() {
             added.filter { it.type in BT_OUT && it.isSink }.map { it.productName.toString() }.distinct()
                 .forEach {
                     EventLog.add(this@BoostService, "Connected: $it"); battery.glassesAppeared(it)
-                    if (isGlasses(it)) { LeftBehind.onConnected(this@BoostService); FindWatch.onGlassesConnected(this@BoostService) }
+                    if (isGlasses(it)) { LeftBehind.onConnected(this@BoostService); FindWatch.onGlassesConnected(this@BoostService); IdleWatch.onConnected(this@BoostService) }
                 }
             evaluate()
         }
@@ -66,6 +68,7 @@ class BoostService : Service() {
                     EventLog.add(this@BoostService, "Disconnected: $it")
                     if (isGlasses(it)) {
                         if (Finder.running) { Finder.stop(); EventLog.add(this@BoostService, "Find my glasses: stopped (they disconnected)") }
+                        IdleWatch.onDisconnected(this@BoostService)
                         LeftBehind.onDisconnected(this@BoostService, prefs, it)
                     }
                 }
@@ -92,6 +95,7 @@ class BoostService : Service() {
         autoLoud = AutoLoud(this, prefs) { evaluate() }
         autoLoud.start()
         ChargeReminder.schedule(this)
+        IdleWatch.start(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -110,6 +114,8 @@ class BoostService : Service() {
                 FindWatch.press(this); refreshNotification(); main.postDelayed({ refreshNotification() }, 8_000)
                 stopLaterIfOff(); return START_STICKY
             }
+            ACTION_IDLE_KEEP -> IdleWatch.keepOn(this)
+            ACTION_IDLE_SNOOZE -> IdleWatch.snooze(this)
             ACTION_SAY -> { battery.sayNow(); stopLaterIfOff(); return START_STICKY }
             ACTION_NEXT -> prefs.mode = Mode.entries[(prefs.mode.ordinal + 1) % Mode.entries.size]
         }
@@ -210,6 +216,7 @@ class BoostService : Service() {
         EventLog.add(this, "Glasses Boost stopped")
         battery.stop()
         autoLoud.stop()
+        IdleWatch.stop(this)
         LogWatch.stop()
         engine.release()
         instance = null

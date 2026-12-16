@@ -68,6 +68,7 @@
         </service>
 
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".IdleReceiver" android:exported="false" />
 
         <receiver android:name=".GlassesWidget" android:exported="false" android:label="Glasses Boost">
             <intent-filter>

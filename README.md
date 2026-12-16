@@ -23,6 +23,7 @@ It applies Android's built-in audio processor to everything the phone plays. The
 - **Battery announcements:** "Glasses connected. Battery 70 percent." when the glasses turn on, warnings at 20% and 10%, and a **Say battery** button. These keep running with the sound boost switched off.
 - **Battery history:** a 7-day graph, plus an estimate of how long a full charge lasts and how much time is left.
 - **Charge reminder:** at a time you choose (default 9 PM), a reminder if the glasses are under 30%.
+- **Glasses-still-on reminder:** if the glasses stay connected but unused (nothing playing, no call, no button press) for 1 hour (or 30 min, 2 h, 3 h), you get a reminder with **Disconnect** (opens Bluetooth settings; Android doesn't let apps disconnect or switch off the glasses themselves), **Keep on** and **Remind in 1 hour**.
 - **Left-behind alert:** if the glasses drop off unexpectedly (out of range), the phone alerts you after 20 seconds, with **Open in Maps** (optional: remembers where they were last connected) and **Find glasses**. The same buttons stay on a card at the top of the app until the glasses reconnect. Switching the glasses off with their button doesn't trigger it: the app tells the two apart from the Bluetooth log (a link timeout is logged for out-of-range, nothing for a power-off), which needs the optional log access below.
 - **Signal meter:** green / yellow / red bars and dBm next to the battery, read from Android's Bluetooth quality reports (also needs log access).
 - **Auto Loud (optional):** while the glasses are connected, the phone's mic measures noise for 1.5 s every 45 s (nothing is recorded) and switches Normal ↔ Loud.
@@ -42,7 +43,7 @@ and the limiter holds peaks just under full scale. With the phone at full volume
 Download the latest `Glasses-Boost-x.y.apk` from [Releases](../../releases), open it, and allow installs from your browser if asked.
 Requires Android 9 or newer.
 
-Permissions: modify audio settings, a foreground service and start at boot (granted at install), and **Nearby devices** (asked once, only to read the glasses' battery). Optional ones are asked only when you turn on the feature that needs them: **notifications** (left-behind and charge alerts), **microphone** (Auto Loud), **location** (remember where the glasses were). Log access (for the Activity log, the signal meter, and telling "switched off" from "left behind") is granted once with adb, never by the app itself; Android then also asks you to allow it each time the app is updated or the phone restarts. No internet access.
+Permissions: modify audio settings, a foreground service and start at boot (granted at install), and **Nearby devices** (asked once, only to read the glasses' battery). Optional ones are asked only when you turn on the feature that needs them: **notifications** (left-behind, glasses-still-on and charge alerts), **microphone** (Auto Loud), **location** (remember where the glasses were). Log access (for the Activity log, the signal meter, and telling "switched off" from "left behind") is granted once with adb, never by the app itself; Android then also asks you to allow it each time the app is updated or the phone restarts. No internet access.
 
 Some antivirus apps (e.g. Norton) flag sideloaded apps with these permissions as "suspicious". It's a false positive: the source is all here.
 
